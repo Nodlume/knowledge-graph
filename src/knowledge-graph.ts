@@ -1,3 +1,8 @@
+/**
+ * Typed entities and directed relations with indexed queries, traversal,
+ * explicit transitive inference, and structured-clone-based snapshots.
+ * Each ordered entity pair can hold only one relation, regardless of type.
+ */
 import { Graph, type NodeId, type Edge } from "@quokkaquery/graph";
 import type {
   Entity,
@@ -250,12 +255,12 @@ export class KnowledgeGraph {
     });
   }
 
-  /** Get all relation types going out from an entity. */
+  /** Return outgoing relation triples, including their properties and endpoints. */
   relationsFrom(id: NodeId): Triple[] {
     return this.findRelations({ from: id });
   }
 
-  /** Get all relation types coming in to an entity. */
+  /** Return incoming relation triples, including their properties and endpoints. */
   relationsTo(id: NodeId): Triple[] {
     return this.findRelations({ to: id });
   }
@@ -373,7 +378,7 @@ export class KnowledgeGraph {
 
   // ── Inference ────────────────────────────────────────────────
 
-  /** Declare a relation type as transitive for inference. */
+  /** Record a transitive type; closure inference must still be invoked explicitly. */
   addTransitiveRule(relationType: string): this {
     this.transitiveTypes.add(relationType);
     return this;
@@ -382,6 +387,8 @@ export class KnowledgeGraph {
   /**
    * Materialize transitive closure for a relation type.
    * If A→B and B→C via `type`, infers A→C.
+   * Skips self-loops and pairs with an existing relation of any type.
+   * Added relations have `{ inferred: true }` properties; no declared rule is required.
    * Returns the number of new relations added.
    */
   inferTransitiveClosure(relationType: string): number {

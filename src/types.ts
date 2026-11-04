@@ -1,3 +1,7 @@
+/**
+ * Shared knowledge graph types for entities, relations, query filters,
+ * summary statistics, and import/export snapshots, using graph NodeId values.
+ */
 import type { NodeId } from "@quokkaquery/graph";
 
 /** An entity (node) in the knowledge graph. */
@@ -20,16 +24,23 @@ export interface Relation {
 
 /** A subject–predicate–object triple. */
 export interface Triple {
+  /** Identifier of the entity at the start of the relation. */
   subject: NodeId;
+  /** Relationship type connecting the subject to the object. */
   predicate: string;
+  /** Identifier of the entity at the end of the relation. */
   object: NodeId;
+  /** Properties of the relation, separate from either entity's properties. */
   properties: Record<string, unknown>;
 }
 
 /** Pattern for matching triples — all fields optional. */
 export interface TriplePattern {
+  /** Restrict matches to relations starting at this entity. */
   subject?: NodeId;
+  /** Restrict matches to this relationship type. */
   predicate?: string;
+  /** Restrict matches to relations ending at this entity. */
   object?: NodeId;
 }
 
@@ -59,15 +70,21 @@ export interface RelationQuery {
 
 /** Summary statistics for a knowledge graph. */
 export interface GraphStats {
+  /** Total number of entities in the graph. */
   entityCount: number;
+  /** Total number of relations in the graph. */
   relationCount: number;
+  /** Entity counts keyed by primary classification. */
   entityTypes: Record<string, number>;
+  /** Relation counts keyed by relationship type. */
   relationTypes: Record<string, number>;
 }
 
 /** Serializable snapshot for import/export. */
 export interface KnowledgeGraphData {
+  /** Entity data with explicit identifiers for use by relation endpoints. */
   entities: Array<{ id: NodeId; type: string; properties: Record<string, unknown>; labels: string[] }>;
+  /** Relations represented as triples referencing entity identifiers. */
   relations: Array<Triple>;
 }
 
