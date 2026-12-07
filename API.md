@@ -65,12 +65,15 @@ strings containing `|`. Optional query and traversal filters are omitted only
 when `undefined`; an empty type string is a valid filter.
 
 `addEntity` replaces an existing entity and updates its type/label indexes while
-preserving its relations. `addRelation` replaces the type and properties of any
-existing relation for the same ordered pair. Labels are deduplicated.
+preserving its relations. Relations are identified by `(from, type, to)`: an
+ordered pair can hold several relations of different types, and `addRelation`
+with an existing `(from, type, to)` replaces that relation's properties. Labels
+are deduplicated.
 
-Getters and query results expose live property objects but return copied label
-arrays. Use `addLabels`/`removeLabels` to modify labels. Add operations copy the
-top-level property object and retain nested references.
+Getters and query results return shallow copies of top-level property objects
+and copied label arrays. Use `updateEntity`/`updateRelation` to modify
+properties and `addLabels`/`removeLabels` to modify labels. Add operations copy
+the top-level property object and retain nested references.
 
 Snapshot export/import, merging, and subgraph extraction deeply copy properties
 using `structuredClone` and require structured-cloneable values and a runtime
@@ -93,11 +96,21 @@ removeLabels(id: NodeId, ...labels: string[]): this
 
 ```ts
 addRelation(from: NodeId, type: string, to: NodeId, properties?: Record<string, unknown>): this
-getRelation(from: NodeId, to: NodeId): (Relation & { from: NodeId; to: NodeId }) | undefined
-hasRelation(from: NodeId, to: NodeId): boolean
-removeRelation(from: NodeId, to: NodeId): boolean
-updateRelation(from: NodeId, to: NodeId, properties: Record<string, unknown>): this
+getRelation(from: NodeId, type: string, to: NodeId): (Relation & { from: NodeId; to: NodeId }) | undefined
+getRelation(from: NodeId, to: NodeId): (Relation & { from: NodeId; to: NodeId }) | undefined  // first added, any type
+getRelations(from: NodeId, to: NodeId): Array<Relation & { from: NodeId; to: NodeId }>       // all types, insertion order
+hasRelation(from: NodeId, type: string, to: NodeId): boolean
+hasRelation(from: NodeId, to: NodeId): boolean                // any type
+removeRelation(from: NodeId, type: string, to: NodeId): boolean
+removeRelation(from: NodeId, to: NodeId): boolean             // removes every relation between the pair
+updateRelation(from: NodeId, type: string, to: NodeId, properties: Record<string, unknown>): this
+updateRelation(from: NodeId, to: NodeId, properties: Record<string, unknown>): this  // throws if the pair holds several
 ```
+
+The three-argument forms address one relation by `(from, type, to)`. The pair
+forms keep working for graphs with one relation per pair; when a pair holds
+several, `getRelation(from, to)` returns the first one added and
+`updateRelation(from, to, …)` throws rather than pick one.
 
 ### Querying
 
@@ -154,9 +167,10 @@ merge(other: KnowledgeGraph): this               // overwrites existing entities
 ```
 
 `merge` preserves existing relations, including those incident to replaced
-entities. Incoming relations are added only for ordered pairs not already
-present. `fromJSON` creates an independent new graph. Transitive inference also
-preserves existing relations when a different type occupies the same pair.
+entities. Incoming relations are added only for `(from, type, to)` triples not
+already present, so existing properties are kept. `fromJSON` creates an
+independent new graph. Transitive inference skips triples that already exist and
+adds alongside relations of other types.
 
 ### Properties
 

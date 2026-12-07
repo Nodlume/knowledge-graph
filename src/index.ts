@@ -22,6 +22,6 @@ export type {
   GraphStats,
   /** Knowledge graph data type from the shared graph definitions. */
   KnowledgeGraphData,
-  /** Node identifier type from the shared graph definitions. */
+  /** Node identifier type, passed through ./types.js from the @quokkaquery/graph dependency rather than defined in this package. */
   NodeId,
 } from "./types.js";

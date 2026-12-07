@@ -19,26 +19,27 @@ describe("mutation and query regressions", () => {
     expect(kg.relationTypes()).toEqual([]);
   });
 
-  it("replaces relations of the same or different type and removes them completely", () => {
+  it("replaces a relation of the same type, keeps other types, and removes them completely", () => {
     const kg = new KnowledgeGraph().addEntity("a", "X").addEntity("b", "X");
     kg.addRelation("a", "R", "b", { old: true });
     kg.addRelation("a", "R", "b", { current: true });
     expect(kg.relationCount).toBe(1);
     expect(kg.getRelation("a", "b")?.properties).toEqual({ current: true });
     kg.addRelation("a", "S", "b");
-    expect(kg.findRelations({ type: "R" })).toEqual([]);
+    expect(kg.relationCount).toBe(2);
+    expect(kg.findRelations({ type: "R" })).toHaveLength(1);
     expect(kg.findRelations({ type: "S" })).toHaveLength(1);
-    expect(kg.stats().relationTypes).toEqual({ S: 1 });
+    expect(kg.stats().relationTypes).toEqual({ R: 1, S: 1 });
     kg.removeEntity("b");
     expect(kg.toTriples()).toEqual([]);
     expect(kg.relationTypes()).toEqual([]);
     expect(kg.relationCount).toBe(0);
   });
 
-  it("handles replacement and removal of self-relations", () => {
+  it("handles several self-relations and removes them together", () => {
     const kg = new KnowledgeGraph().addEntity("a", "X")
       .addRelation("a", "R", "a").addRelation("a", "S", "a");
-    expect(kg.relationCount).toBe(1);
+    expect(kg.relationCount).toBe(2);
     expect(kg.removeRelation("a", "a")).toBe(true);
     expect(kg.removeRelation("a", "a")).toBe(false);
     expect(kg.relationTypes()).toEqual([]);
@@ -83,12 +84,15 @@ describe("mutation and query regressions", () => {
     const other = new KnowledgeGraph().addEntity("b", "New", {}, ["New"])
       .addEntity("a", "X").addEntity("c", "X")
       .addRelation("a", "Discard", "b").addRelation("b", "Add", "c");
+    other.addRelation("a", "Keep", "b", { value: 99 });
     kg.merge(other);
     expect(kg.getRelation("a", "b")?.type).toBe("Keep");
+    expect(kg.getRelation("a", "Keep", "b")?.properties).toEqual({ value: 1 });
+    expect(kg.hasRelation("a", "Discard", "b")).toBe(true);
     expect(kg.getRelation("b", "c")?.type).toBe("Add");
     expect(kg.entitiesWithLabel("Old")).toEqual([]);
     expect(kg.entitiesWithLabel("New")).toEqual(["b"]);
-    expect(kg.relationCount).toBe(2);
+    expect(kg.relationCount).toBe(3);
     const before = kg.toJSON();
     kg.merge(kg);
     expect(kg.toJSON()).toEqual(before);
@@ -132,5 +136,95 @@ describe("mutation and query regressions", () => {
     expect(kg.getEntity("a")?.labels).toEqual(["L"]);
     expect(kg.getEntity("a")?.type).toBe("X");
     expect(kg.findRelations({ type: "R" })).toHaveLength(1);
+  });
+
+  it("stores several relation types between one pair and addresses each by type", () => {
+    const kg = new KnowledgeGraph().addEntity("a", "X").addEntity("b", "X")
+      .addRelation("a", "WORKS_WITH", "b", { since: 2020 })
+      .addRelation("a", "KNOWS", "b");
+    expect(kg.getRelations("a", "b").map((r) => r.type)).toEqual(["WORKS_WITH", "KNOWS"]);
+    expect(kg.getRelation("a", "KNOWS", "b")).toEqual({ from: "a", to: "b", type: "KNOWS", properties: {} });
+    expect(kg.getRelation("a", "MISSING", "b")).toBeUndefined();
+    expect(kg.hasRelation("a", "KNOWS", "b")).toBe(true);
+    expect(kg.hasRelation("a", "KNOWS", "a")).toBe(false);
+    expect(kg.findRelations({ from: "a", to: "b" })).toHaveLength(2);
+    expect(kg.matchTriples({ subject: "a", object: "b", predicate: "KNOWS" })).toHaveLength(1);
+
+    expect(() => kg.updateRelation("a", "b", { x: 1 })).toThrow(/Several relations/);
+    kg.updateRelation("a", "WORKS_WITH", "b", { role: "Lead" });
+    expect(kg.getRelation("a", "WORKS_WITH", "b")?.properties).toEqual({ since: 2020, role: "Lead" });
+    expect(() => kg.updateRelation("a", "MISSING", "b", {})).toThrow(/not found/);
+
+    expect(kg.removeRelation("a", "WORKS_WITH", "b")).toBe(true);
+    expect(kg.removeRelation("a", "WORKS_WITH", "b")).toBe(false);
+    expect(kg.getRelations("a", "b").map((r) => r.type)).toEqual(["KNOWS"]);
+    expect(kg.stats().relationTypes).toEqual({ KNOWS: 1 });
+    kg.updateRelation("a", "b", { x: 1 });
+    expect(kg.getRelation("a", "b")?.properties).toEqual({ x: 1 });
+  });
+
+  it("round-trips parallel relations through JSON, subgraph and entity removal", () => {
+    const kg = new KnowledgeGraph().addEntity("a", "X").addEntity("b", "X")
+      .addRelation("a", "R", "b", { n: 1 }).addRelation("a", "S", "b", { n: 2 });
+    const copy = KnowledgeGraph.fromJSON(kg.toJSON());
+    expect(copy.toTriples()).toEqual(kg.toTriples());
+    expect(kg.subgraph(["a", "b"]).relationCount).toBe(2);
+    kg.removeEntity("a");
+    expect(kg.relationCount).toBe(0);
+    expect(kg.relationTypes()).toEqual([]);
+  });
+
+  it("infers a transitive relation even when another type already links the pair", () => {
+    const kg = new KnowledgeGraph().addEntity("a", "X").addEntity("b", "X").addEntity("c", "X")
+      .addRelation("a", "PART_OF", "b").addRelation("b", "PART_OF", "c")
+      .addRelation("a", "NEAR", "c");
+    expect(kg.inferTransitiveClosure("PART_OF")).toBe(1);
+    expect(kg.getRelation("a", "PART_OF", "c")?.properties).toEqual({ inferred: true });
+    expect(kg.getRelation("a", "NEAR", "c")?.properties).toEqual({});
+  });
+
+  it("blocks __proto__ prototype injection in updateEntity, updateRelation, findEntities, and stats", () => {
+    const kg = new KnowledgeGraph().addEntity("u1", "__proto__").addEntity("u2", "User");
+    kg.addRelation("u1", "__proto__", "u2");
+
+    const malicious = JSON.parse('{"__proto__":{"isAdmin":true}}') as Record<string, unknown>;
+    kg.updateEntity("u1", malicious);
+    kg.updateRelation("u1", "__proto__", "u2", malicious);
+
+    expect((kg.getEntity("u1")!.properties as Record<string, unknown>).isAdmin).toBeUndefined();
+    expect(Object.hasOwn(kg.getEntity("u1")!.properties, "__proto__")).toBe(false);
+    expect((Object.assign({}, kg.getEntity("u1")!.properties) as Record<string, unknown>).isAdmin).toBeUndefined();
+    expect(kg.findEntities({ properties: { isAdmin: true } })).toEqual([]);
+    expect((kg.getRelation("u1", "__proto__", "u2")!.properties as Record<string, unknown>).isAdmin).toBeUndefined();
+    expect(Object.hasOwn(kg.getRelation("u1", "__proto__", "u2")!.properties, "__proto__")).toBe(false);
+
+    const s = kg.stats();
+    expect(Object.hasOwn(s.entityTypes, "__proto__")).toBe(true);
+    expect(s.entityTypes["__proto__"]).toBe(1);
+    expect(Object.hasOwn(s.relationTypes, "__proto__")).toBe(true);
+    expect(s.relationTypes["__proto__"]).toBe(1);
+  });
+
+  it("isolates top-level and nested property objects on inputs, getters, and queries, and validates depth and fromJSON", () => {
+    const nestedIn = { roles: ["viewer"] };
+    const relNested = { tags: ["edge"] };
+    const kg = new KnowledgeGraph().addEntity("a", "X", { k: 1, nested: nestedIn }).addEntity("b", "X")
+      .addRelation("a", "R", "b", { r: 2, nested: relNested });
+    nestedIn.roles.push("mutated_input");
+    relNested.tags.push("mutated_rel_input");
+    kg.getEntity("a")!.properties.k = 999;
+    (kg.getEntity("a")!.properties.nested as { roles: string[] }).roles.push("mutated_getter");
+    kg.findEntities()[0]!.properties.k = 888;
+    kg.getRelation("a", "b")!.properties.r = 777;
+    (kg.getRelation("a", "b")!.properties.nested as { tags: string[] }).tags.push("mutated_rel_getter");
+    kg.findRelations()[0]!.properties.r = 666;
+    expect(kg.getEntity("a")?.properties).toEqual({ k: 1, nested: { roles: ["viewer"] } });
+    expect(kg.getRelation("a", "b")?.properties).toEqual({ r: 2, nested: { tags: ["edge"] } });
+
+    expect(() => kg.relatedTo("a", { depth: NaN })).toThrow(RangeError);
+    expect(() => kg.relatedTo("a", { depth: -1 })).toThrow(RangeError);
+    expect(() => kg.addEntity(NaN, "X")).toThrow(TypeError);
+    expect(() => KnowledgeGraph.fromJSON(null as unknown as never)).toThrow(TypeError);
+    expect(() => KnowledgeGraph.fromJSON({ entities: "bad", relations: [] } as unknown as never)).toThrow(TypeError);
   });
 });

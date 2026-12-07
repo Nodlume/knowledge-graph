@@ -118,17 +118,16 @@ npm run test:watch   # vitest watch
 
 ## Gotchas
 
-- **Single relation per ordered pair**: `addRelation` replaces the existing relation's type and properties for the same `(from, to)` pair. Reverse relations are independent.
+- **One relation per `(from, type, to)`**: a pair can hold several relations of different types. Adding the same `(from, type, to)` again replaces its properties. Reverse relations are independent. Pass the type to `getRelation`, `hasRelation`, `removeRelation` and `updateRelation` to address one relation; the two-endpoint forms mean "first", "any", "all" and "the only one" respectively.
 - **Entity replacement**: `addEntity` replaces an existing entity's type, properties, and labels, updates its indexes, and preserves all incident relations.
 - **Entities must exist before relations**: `addRelation` throws if either endpoint is missing.
 - **`updateEntity`/`updateRelation` throw on missing**: They don't upsert -- add first.
-- **`merge()` is asymmetric**: Entities from `other` overwrite `this`, but existing relations in `this` are kept (not overwritten by `other`).
+- **`merge()` is asymmetric**: Entities from `other` overwrite `this`, but an existing `(from, type, to)` relation in `this` keeps its properties.
 - **Transitive closure is materialized**: `inferTransitiveClosure` adds real edges (with `{inferred: true}`). They persist and won't auto-update if source relations change. Re-run after mutations.
 - **`shortestPath` is outgoing-only**: Only follows out-edges. Use `relatedTo` with `direction: "both"` for bidirectional traversal.
 - **IDs and filters**: Numeric and string IDs are distinct (`1` is different from `"1"`). IDs containing `|`, ID `0`, empty string IDs, and empty type strings are supported. Only `undefined` omits a filter.
 - **Copy semantics**: `toJSON`, `toTriples`, `fromJSON`, `merge`, `subgraph`, and `neighborhood` deeply copy properties using `structuredClone`. These operations require structured-cloneable values (functions are unsupported). Persisting with `JSON.stringify` additionally requires JSON-compatible values. Use a runtime with `structuredClone` support.
 - **Live properties**: Entity/relation getters and query results expose live property objects. Label arrays are copied; use `addLabels` and `removeLabels` to change labels. Adding an entity or relation copies the top-level property object but retains nested references.
-- **Inference conflicts**: Transitive inference does not replace a relation of another type already occupying an ordered pair.
 
 ## Common Patterns
 
