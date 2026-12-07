@@ -687,6 +687,9 @@ export class KnowledgeGraph {
    * Returns the number of new relations added.
    */
   inferTransitiveClosure(relationType: string): number {
+    if (typeof relationType !== "string") {
+      throw new TypeError("Relation type must be a string");
+    }
     let added = 0;
     let changed = true;
 
@@ -825,6 +828,9 @@ export class KnowledgeGraph {
    * already present, so existing relation properties are kept.
    */
   merge(other: KnowledgeGraph): this {
+    if (!(other instanceof KnowledgeGraph)) {
+      throw new TypeError("merge expects a KnowledgeGraph instance");
+    }
     const data = other.toJSON();
     for (const e of data.entities) {
       this.addEntity(e.id, e.type, e.properties, e.labels);

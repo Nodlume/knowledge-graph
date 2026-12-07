@@ -224,6 +224,8 @@ describe("mutation and query regressions", () => {
     expect(() => kg.relatedTo("a", { depth: NaN })).toThrow(RangeError);
     expect(() => kg.relatedTo("a", { depth: -1 })).toThrow(RangeError);
     expect(() => kg.addEntity(NaN, "X")).toThrow(TypeError);
+    expect(() => kg.inferTransitiveClosure(null as unknown as string)).toThrow(TypeError);
+    expect(() => kg.merge(null as unknown as KnowledgeGraph)).toThrow(TypeError);
     expect(() => KnowledgeGraph.fromJSON(null as unknown as never)).toThrow(TypeError);
     expect(() => KnowledgeGraph.fromJSON({ entities: "bad", relations: [] } as unknown as never)).toThrow(TypeError);
   });
